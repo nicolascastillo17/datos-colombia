@@ -1,0 +1,21 @@
+{
+  "name": "datos-colombia-dashboards",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "clean": "rimraf src/.observablehq/cache",
+    "dev": "observable preview",
+    "build": "observable build",
+    "deploy": "observable deploy"
+  },
+  "dependencies": {
+    "@observablehq/framework": "^1.13.0",
+    "@observablehq/plot": "^0.6.19"
+  },
+  "devDependencies": {
+    "rimraf": "^6.0.1"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

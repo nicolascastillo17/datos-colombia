@@ -1,6 +1,6 @@
 # 0003 — Tableros públicos como sitio estático (Evidence)
 
-- **Estado:** aceptada (2026-11-23)
+- **Estado:** reemplazada por 0005 (Evidence dejó de ser generador estático)
 - **Fecha:** 2026-11-23
 - **Ámbito:** `dashboards/`, publicación
 

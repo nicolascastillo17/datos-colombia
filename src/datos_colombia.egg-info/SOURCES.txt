@@ -23,5 +23,8 @@ src/datos_colombia/fuentes/dane.py
 src/datos_colombia/fuentes/datos_gov.py
 src/datos_colombia/fuentes/fedesarrollo.py
 src/datos_colombia/fuentes/gdelt.py
+src/datos_colombia/fuentes/gdim.py
+src/datos_colombia/fuentes/pwt.py
+src/datos_colombia/fuentes/wid.py
 tests/test_db.py
 tests/test_parsers.py

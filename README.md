@@ -9,7 +9,7 @@ Proyecto abierto y colaborativo (ver `CONTRIBUTING.md`). Mantenedor: Nicolás
 Castillo. Documentación por BITACORA, BACKLOG, ADRs y fuentes con estado.
 
 Stack (ADR 0002, 0003): GitHub Actions (cron) → Parquet → Postgres en Neon →
-tableros estáticos con Evidence en GitHub Pages / Cloudflare Pages. Costo: US$0/mes.
+tableros estáticos con Observable Framework en GitHub Pages (ADR 0005). Costo: US$0/mes.
 
 ## Estructura
 
@@ -29,7 +29,7 @@ datos-colombia/
 │   ├── fuentes/               # un módulo por fuente (extraer + parsear)
 │   └── cli.py                 # python -m datos_colombia ...
 ├── sql/                       # DDL numerado (se aplica al decidir el motor)
-├── dashboards/                # sitio público (Evidence u otro, ver ADR 0003)
+├── dashboards/                # sitio público (Observable Framework, ADR 0005)
 ├── tests/                     # pruebas offline de los parsers con fixtures
 └── data/                      # aterrizaje local (gitignored)
 ```

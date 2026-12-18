@@ -26,6 +26,8 @@ Griky: no uses conexiones, documentos ni convenciones de nombres de Griky.
 3. Consultas a Postgres: solo lectura. Cambios de esquema solo por sql/NN_*.sql.
 4. Antes de dar cifras de una fuente ⚠️ o ⏸ en FUENTES.md, advertir estado y fecha de corte.
 5. Cifras siempre con fuente, serie y fecha de corte; si no hay dato, decirlo en vez de aproximar.
-6. Tableros públicos: sitio estático según ADR 0003; sin microdatos ni datos personales.
+6. Tableros públicos: Observable Framework en `dashboards/` (ADR 0005); cada
+   gráfica con fuente y fecha de corte; sin microdatos ni datos personales.
+   Toda serie publicada está registrada en `macro.catalogo_series`.
 7. Al cerrar una sesión de trabajo real, ofrecer la entrada de BITACORA, la
    actualización de BACKLOG y, si cambió una decisión, el ADR.

@@ -47,7 +47,7 @@ def _obs(valor: float, dia: int = 21) -> Observacion:
 
 def test_aplicar_sql_es_idempotente(base_limpia):
     with psycopg.connect(URL) as c:
-        assert db.aplicar_sql(c) == ["00_schemas.sql", "01_grants.sql"]
+        assert db.aplicar_sql(c) == ["00_schemas.sql", "01_grants.sql", "02_macro_vistas.sql"]
 
 
 def test_aplicar_sql_rechaza_rol_no_dueno(base_limpia):

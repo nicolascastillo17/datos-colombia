@@ -54,8 +54,9 @@ US$20 queda para dominio propio y, si hace falta, Neon Launch.
 | Looker Studio | US$0 | Conecta a Postgres, sin código | No versionable; estilo limitado |
 | Artefactos de Claude (patrón GRIKY Intelligence) | — | Mismo flujo de diseño | La consulta en vivo depende del conector de quien mira: no sirve para público anónimo |
 
-**Opción más sólida: Evidence**, por continuidad con SQL y despliegue estático
-gratuito. Observable Framework como alternativa si se requiere diseño a medida.
+**Decisión final (ADR 0005): Observable Framework.** Evidence se descartó al
+inicializarlo: en 2026 dejó de generar sitios estáticos (servidor Docker o
+Studio de pago); ver ADR 0005.
 
 ## Resultado
 

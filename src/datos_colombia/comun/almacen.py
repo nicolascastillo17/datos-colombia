@@ -43,7 +43,7 @@ def a_float(valor) -> float | None:
     if isinstance(valor, (int, float)):
         return float(valor)
     texto = str(valor).strip()
-    if texto in {"", "NaN", "nan", "-", ".."}:
+    if texto in {"", "NaN", "nan", "-", ".", "..", "NA", "N/A"}:
         return None
     if "," in texto and "." not in texto:  # decimal con coma: "12,25"
         texto = texto.replace(",", ".")

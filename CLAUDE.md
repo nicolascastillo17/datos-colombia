@@ -33,5 +33,7 @@ credenciales ni datos de `data/` en commits.
 7. Al cerrar una sesión de trabajo real: proponer la entrada de BITACORA y la
    actualización de BACKLOG; si se tomó o revirtió una decisión, redactar el ADR.
 8. Sin credenciales en el repo: `.env` está en `.gitignore`; solo `.env.example`.
-9. Tableros públicos: cada cifra muestra fuente y fecha de corte; sin datos
-   personales ni microdatos sin agregar.
+9. Tableros públicos (`dashboards/`, Observable Framework): cada cifra muestra
+   fuente y fecha de corte; sin datos personales ni microdatos sin agregar.
+   Toda serie publicada se registra antes en `macro.catalogo_series`; los
+   loaders solo leen `kpi.*` y `macro.*`, nunca `raw_series`.

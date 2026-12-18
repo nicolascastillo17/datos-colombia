@@ -8,7 +8,7 @@ from datetime import date
 import pyarrow.parquet as pq
 
 from datos_colombia.comun.almacen import a_float, guardar_observaciones
-from datos_colombia.fuentes import banco_mundial, banrep_sdmx, dane, datos_gov, fedesarrollo, gdelt
+from datos_colombia.fuentes import banco_mundial, banrep_sdmx, dane, datos_gov, fedesarrollo, gdelt, gdim, pwt, wid
 
 SDMX_GENERICO = b"""<?xml version="1.0" encoding="UTF-8"?>
 <message:GenericData xmlns:message="http://www.sdmx.org/resources/sdmxml/schemas/v2_1/message"
@@ -126,6 +126,7 @@ def test_fedesarrollo_csv():
 
 def test_dane_url_y_mes_publicado():
     assert dane.url_anexo_ipc(2024, 12).endswith("/IPC/dic2024/anex-IPC-Variacion-dic2024.xlsx")
+    assert dane.url_anexo_ipc(2026, 10, "Indices").endswith("/IPC/oct2026/anex-IPC-Indices-oct2026.xlsx")
     assert dane._ultimo_mes_publicado(date(2026, 11, 23)) == (2026, 10)
     assert dane._ultimo_mes_publicado(date(2026, 1, 5)) == (2025, 11)
 
@@ -155,3 +156,170 @@ def test_env_sobrescribe_shell_y_quita_comillas(tmp_path, monkeypatch):
 
     assert os.environ["DATABASE_URL"] == "postgresql://escritor@x/db"
     assert os.environ["DATOS_GOV_APP_TOKEN"] == "token-shell"  # vacío en .env no pisa
+
+
+def test_wid_filtra_colombia_y_toma_columna_de_valor():
+    csv_ = (
+        "entity,code,year,share__welfare_type_before_tax__quantile_richest_1pct__extrapolated_no,share__welfare_type_before_tax__quantile_richest_1pct__extrapolated_no__original_year\n"
+        "Albania,ALB,2024,9.29,2022\nColombia,COL,2021,20.91,2021\nColombia,COL,2022,26.96,2022\nColombia,COL,2023,,\n"
+    )
+    obs = wid.parsear(csv_, "top1_ingreso_pretax")
+    assert [(o.fecha.year, o.valor) for o in obs] == [(2021, 20.91), (2022, 26.96)]
+    assert obs[0].unidad == "% del ingreso nacional" and obs[0].frecuencia == "anual"
+
+
+def test_gdim_cohortes_y_pares():
+    lineas = [
+        "country,code,year,cohort,parent,child,obs,MEANp,MEANc,CAT,COR,BETA,MU050_randomtiebreak,MU050_lb,Q4Q4_randomtiebreak,BHQ4_randomtiebreak\n",
+        "Colombia,COL,2018,1980,max,all,1200,6.1,9.8,0.61,0.45,0.52,0.33,0.30,0.6,0.1\n",
+        "Colombia,COL,2018,1950,dad,son,300,2.9,5.2,0.70,0.55,,0.25,0.2,0.5,0.05\n",
+        "Chile,CHL,2017,1980,max,all,900,8,11,0.7,0.4,0.4,0.4,0.3,0.5,0.2\n",
+    ]
+    obs = gdim.parsear(lineas)
+    ids = {o.serie_id for o in obs}
+    assert "CAT:max-all" in ids and "MU050:dad-son" in ids and "BETA:dad-son" not in ids
+    assert {o.fecha.year for o in obs} == {1980, 1950}
+    assert all(o.fuente == "gdim" for o in obs) and len(obs) == 15
+    assert {o.serie_id for o in obs} >= {"Q4Q4:max-all", "BHQ4:dad-son"}
+
+
+def test_gdim_error_claro_si_cambian_columnas():
+    import pytest
+    with pytest.raises(ValueError, match="columnas no encontradas"):
+        gdim.parsear(["wbcode,cohorte,x\n", "COL,1980,1\n"])
+
+
+def test_pwt_parsea_filas_y_filtra_pais():
+    filas = [
+        {"countrycode": "COL", "country": "Colombia", "year": 2023, "rgdpo": 915366.375, "emp": 22.93317, "avh": 2470.61, "labsh": 0.47765},
+        {"countrycode": "COL", "country": "Colombia", "year": 1950, "rgdpo": 50000.0, "emp": 3.43, "avh": None, "labsh": 0.472},
+        {"countrycode": "CHL", "country": "Chile", "year": 2023, "rgdpo": 1.0, "emp": 1.0, "avh": 1.0, "labsh": 0.5},
+    ]
+    obs = pwt.parsear(filas)
+    assert len(obs) == 8 and {o.fecha.year for o in obs} == {2023, 1950}
+    assert next(o for o in obs if o.serie_id == "avh" and o.fecha.year == 1950).valor is None
+
+
+def test_pwt_derivadas():
+    from datetime import date
+    from datos_colombia.comun.almacen import Observacion as O
+    f = date(2023, 1, 1)
+    base = [O("pwt", "productividad", "rgdpo", f, 915366.375, "", "anual"), O("pwt", "productividad", "emp", f, 22.93317, "", "anual"),
+            O("pwt", "productividad", "avh", f, 2470.61, "", "anual"), O("pwt", "productividad", "labsh", f, 0.47765, "", "anual"),
+            O("pwt", "productividad", "rgdpo", date(2022, 1, 1), 1.0, "", "anual")]  # 2022 incompleto → se omite
+    d = {o.serie_id: o.valor for o in pwt.derivar(base)}
+    assert abs(d["horas_totales"] - 22.93317 * 2470.61) < 1e-6
+    assert abs(d["prod_hora"] - 915366.375 / (22.93317 * 2470.61)) < 1e-9  # ≈ 16.2 USD/hora
+    assert abs(d["comp_hora"] - d["prod_hora"] * 0.47765) < 1e-9
+    assert len(pwt.derivar(base)) == 3
+
+
+def test_dane_ipc_urls_y_meses():
+    from datos_colombia.fuentes import dane_ipc
+    assert dane_ipc.urls_anexo_general(2019, 1)[-1].endswith("/boletines/ipc/anexo_ipc_ene19.xlsx")
+    assert dane_ipc.urls_anexo_general(2025, 3)[0].endswith("/IPC/mar2025/anex-IPC-mar2025.xlsx")
+    assert list(dane_ipc.meses_entre((2019, 11), (2020, 2))) == [(2019, 11), (2019, 12), (2020, 1), (2020, 2)]
+    assert dane_ipc.nombre_archivo(2024, 5) == "anex-IPC-2024-05.xlsx"
+
+
+def test_dane_ipc_grupos_subclases_ingreso():
+    from datos_colombia.fuentes import dane_ipc
+    f = date(2019, 1, 1)
+    grupos = [
+        ("IPC. Variación y contribución", None, None, None, None, None, None, None),
+        ("Código", "Divisiones y grupos", "Variación", None, None, "Contribución", None, None),
+        (None, None, "Mensual", "Año corrido", "Anual**", "Mensual", "Año corrido", "Anual*"),
+        ("01000000", "Alimentos Y Bebidas No Alcohólicas", "1.4", "1.4", "nd", "0.21", "0.21", "nd"),
+        ("01100000", "    Alimentos", 1.42, 1.42, 2.0, 0.2, 0.2, 0.3),
+        ("Fuente: DANE.", None, None, None, None, None, None, None),
+    ]
+    obs, nombres = dane_ipc.parsear_grupos(grupos, f)
+    d = {o.serie_id: o.valor for o in obs}
+    assert d["ipc_grupos:01000000.var_mensual"] == 1.4 and d["ipc_grupos:01000000.var_anual"] is None
+    assert d["ipc_grupos:01100000.contrib_anual"] == 0.3 and nombres["01100000"] == "Alimentos"
+    assert obs[0].unidad == "%" and obs[3].unidad == "puntos porcentuales"
+
+    sub2019 = [
+        ("Año", "Mes", "Ciudad", "Cód. artículo", "Subclase", "Índice", "Variaciones", None, None),
+        (None, None, None, None, None, None, "Mensual", "Año corrido", "Anual**"),
+        ("2019", "1", "NACIONAL", "01110100", "Arroz", "100.55", "0.55", "0.55", "2.17"),
+    ]
+    sub2025 = [
+        ("Código", "Subclase", "Índice", "Variaciones", None, None, "Contribuciones", None, None),
+        (None, None, None, "Mensual", "Año corrido", "Anual", "Mensual", "Año corrido", "Anual"),
+        ("01110100", "Arroz", "164.93", "-0.24", "-0.24", "-0.47", "0", "0", "-0.01"),
+    ]
+    a = {o.serie_id: o.valor for o in dane_ipc.parsear_subclases(sub2019, f)[0]}
+    b = {o.serie_id: o.valor for o in dane_ipc.parsear_subclases(sub2025, f)[0]}
+    assert a["ipc_subclases:01110100.indice"] == 100.55 and a["ipc_subclases:01110100.var_anual"] == 2.17
+    assert b["ipc_subclases:01110100.indice"] == 164.93 and b["ipc_subclases:01110100.var_anual"] == -0.47
+    assert set(a) == set(b) and len(a) == 4
+
+    ingreso = [
+        ("IPC. Variación mensual, año corrido y anual", None, None, None, None, None, None, None, None, None, None, None, None, None, None, None),
+        (None, "Pobres", None, None, "Vulnerables", None, None, "Clase media", None, None, "Ingresos altos", None, None, "Total", None, None),
+        (None, "Mensual", "Año corrido", "Anual", "Mensual", "Año corrido", "Anual", "Mensual", "Año corrido", "Anual", "Mensual", "Año corrido", "Anual", "Mensual", "Año corrido", "Anual"),
+        ("IPC Total   ", "0.99", "0.99", "5.19", "1.05", "1.05", "5.09", "0.98", "0.98", "5.2", "0.76", "0.76", "5.37", "0.94", "0.94", "5.22"),
+        ("Fuente: DANE.", None, None, None, None, None, None, None, None, None, None, None, None, None, None, None),
+    ]
+    c = {o.serie_id: o.valor for o in dane_ipc.parsear_ingreso(ingreso, f)}
+    assert c["ipc_ingreso:pobres.var_anual"] == 5.19 and c["ipc_ingreso:ingresos_altos.var_mensual"] == 0.76
+    assert c["ipc_ingreso:total.var_anual"] == 5.22 and len(c) == 15
+
+
+def test_dane_ipc_matriz_mes_anio():
+    from datos_colombia.fuentes import dane_ipc
+    filas = [
+        ("Total, Índice de Precios al Consumidor", None, None),
+        ("Mes", "2003", 2004),
+        ("Enero", "50.42", "53.54"),
+        ("Diciembre", "53.07", None),
+        ("Fuente: DANE.", None, None),
+    ]
+    d = {(o.fecha, o.valor) for o in dane_ipc.parsear_matriz_mes_anio(filas, "indice")}
+    assert d == {(date(2003, 1, 1), 50.42), (date(2004, 1, 1), 53.54), (date(2003, 12, 1), 53.07)}
+
+
+def test_dane_ipvn():
+    from datos_colombia.fuentes import dane_ipvn as d
+    assert d.etiqueta_trimestre(2026, 3) == "IIItrim2026" and d.etiqueta_trimestre(2025, 4) == "IVtrim2025"
+    assert d.trimestres_candidatos(date(2026, 12, 2), 2) == [(2026, 3), (2026, 2)]
+    assert d.trimestres_candidatos(date(2026, 2, 1), 2) == [(2025, 4), (2025, 3)]
+    assert d.url("ipvn_areas", 2026, 3).endswith("/IPVN/anex-IPVN-IndicesAreaUrbaMetro-IIItrim2026.xlsx")
+    assert d.slug("Bogotá+Soacha1") == "bogota_soacha" and d.slug("Cali AU") == "cali" and d.slug("Total \nCasas") == "total_casas"
+
+    total = [
+        ("A1. Variación Trimestral", None, None, None, None, "A1. Año corrido", None, None, None, "A1. Anual", None, None, None),
+        ("Año", "Trimestre", "Total", "Total", None, "Trimestre", "Total", "Total", None, "Trimestre", "Total", "Total", None),
+        (None, None, None, "Apartamentos", "Casas", None, None, "Apartamentos", "Casas", None, None, "Apartamentos", "Casas"),
+        ("2004", "I ", "3.78", "4.28", "1.6", "I ", "3.78", "4.28", "1.6", "I ", "(-)", "(-)", "(-)"),
+        (None, "II", "3.25", "3.55", "1.72", "II", "7.15", "7.98", "3.34", "II", "(-)", "(-)", "(-)"),
+        ("Fuente: DANE – IPVN", None, None, None, None, None, None, None, None, None, None, None, None),
+    ]
+    s = {(o.serie_id, o.fecha): o.valor for o in d.parsear_total(total)}
+    assert s[("ipvn_total:total.var_trim", date(2004, 4, 1))] == 3.25
+    assert s[("ipvn_total:casas.var_corrido", date(2004, 4, 1))] == 3.34
+    assert s[("ipvn_total:total.var_anual", date(2004, 1, 1))] is None and len(s) == 18
+
+    areas = [("Año", "Trimestre", "Total", "Bogotá + Soacha1", "Cali AU", ""), ("2016", "I", "75.61", "75.46", "65.8", None), (None, "IV", "80", "81", "(-)", None)]
+    a = {(o.serie_id, o.fecha): o.valor for o in d.parsear_indices(areas, "ipvn_areas")}
+    assert a[("ipvn_areas:bogota_soacha.indice", date(2016, 1, 1))] == 75.46 and a[("ipvn_areas:cali.indice", date(2016, 10, 1))] is None and len(a) == 6
+
+    destinos = [("Año", "Trimestre", "Total", "Total Apartamentos", "Total \nCasas", "Armenia AU", "", ""), (None, None, None, None, None, "Apartamentos", "Casas", ""), ("2016", "I", "75.61", "75.79", "71.71", "74.24", "75.15", None)]
+    b = {o.serie_id: o.valor for o in d.parsear_indices(destinos, "ipvn_destinos")}
+    assert b == {"ipvn_destinos:total.total.indice": 75.61, "ipvn_destinos:total.apartamentos.indice": 75.79, "ipvn_destinos:total.casas.indice": 71.71,
+                 "ipvn_destinos:armenia.apartamentos.indice": 74.24, "ipvn_destinos:armenia.casas.indice": 75.15}
+
+    estratos = [("Año", "Trimestre", "Medellín", "Bajo/Medellín", "Bogotá2", "Bajo/Bogotá", ""), ("2016", "I", "68.61", "62.77", "75.76", "54.28", None)]
+    c = {o.serie_id: o.valor for o in d.parsear_indices(estratos, "ipvn_estratos")}
+    assert c == {"ipvn_estratos:medellin.total.indice": 68.61, "ipvn_estratos:medellin.bajo.indice": 62.77, "ipvn_estratos:bogota.total.indice": 75.76, "ipvn_estratos:bogota.bajo.indice": 54.28}
+
+
+def test_salario_minimo():
+    from datos_colombia.fuentes import salario_minimo as sm
+    obs = sm.observaciones({2024: (1_300_000, 162_000, "x"), 2025: (1_423_500, 200_000, "y")})
+    d = {(o.serie_id, o.fecha.year): o.valor for o in obs}
+    assert d[("salario_minimo:smmlv", 2025)] == 1_423_500 and d[("salario_minimo:smmlv_con_auxilio", 2025)] == 1_623_500
+    assert d[("salario_minimo:smmlv.var_anual", 2024)] is None and d[("salario_minimo:smmlv.var_anual", 2025)] == 9.5
+    assert len(sm.TABLA) == 43 and all(sm.TABLA[a][0] > sm.TABLA[a - 1][0] for a in range(1985, 2027))
+    assert sm.TABLA[2026][0] == 1_750_905

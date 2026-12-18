@@ -8,7 +8,7 @@ import time
 import traceback
 
 from datos_colombia.comun.errores import Aviso
-from datos_colombia.fuentes import banco_mundial, banrep_sdmx, dane, datos_gov, fedesarrollo, gdelt
+from datos_colombia.fuentes import banco_mundial, banrep_sdmx, dane, dane_ipvn, datos_gov, fedesarrollo, gdelt, gdim, pwt, salario_minimo, wid
 
 FUENTES = {
     "banrep": (banrep_sdmx.probar, banrep_sdmx.extraer),
@@ -16,11 +16,16 @@ FUENTES = {
     "banco_mundial": (banco_mundial.probar, banco_mundial.extraer),
     "gdelt": (gdelt.probar, gdelt.extraer),
     "dane_ipc": (dane.probar, dane.extraer_ipc),
+    "dane_ipvn": (dane_ipvn.probar, dane_ipvn.extraer),
     "fedesarrollo": (fedesarrollo.probar, fedesarrollo.extraer),
+    "wid": (wid.probar, wid.extraer),
+    "gdim": (gdim.probar, gdim.extraer),
+    "pwt": (pwt.probar, pwt.extraer),
+    "salario_minimo": (salario_minimo.probar, salario_minimo.extraer),
 }
 
 # nombre en el CLI → directorio en data/raw (cuando difieren)
-DIR_RAW = {"dane_ipc": "dane"}
+DIR_RAW = {"dane_ipc": "dane", "dane_ipvn": "dane", "salario_minimo": "mintrabajo"}
 
 
 def _correr(nombre: str, funcion, verbose: bool) -> bool:
